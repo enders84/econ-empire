@@ -1181,7 +1181,7 @@ function App() {
             leaderboard.length > 0 && (
               <Stack spacing={1.25}>
                 {leaderboard.map(
-                  (entry, index) => {
+                  (entry) => {
                     const rank =
                       leaderboard.findIndex(
                         (item) =>
