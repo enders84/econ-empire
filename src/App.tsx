@@ -16,7 +16,6 @@ import {
   Tab,
   Tabs,
   ThemeProvider,
-  TextField,
   Toolbar,
   Typography,
   createTheme,
@@ -37,6 +36,8 @@ import { advanceWorld } from "./engine/world/advanceWorld";
 import type { Country } from "./models/Country";
 import WorldEconomyPanel from "./components/world/WorldEconomyPanel";
 import MacroChallengePanel from "./components/MacroChallengePanel";
+import MacroGameModeDialog from "./components/MacroGameModeDialog";
+import type { MacroGameMode } from "./models/MacroGameMode";
 import { macroChallenges } from "./data/macroChallenges";
 import { evaluateMacroChallenge } from "./engine/challenges/evaluateMacroChallenge";
 
@@ -102,7 +103,14 @@ function App() {
     createPolicies(createDefaultGameState()),
   );
 
+  const isTournamentMode =
+    gameMode === "Tournament";
+
+  const isLearningMode =
+    gameMode === "Learning";
+
   const lostElection =
+    isTournamentMode &&
     gameState.politics.lastElectionResult === "Lost";
 
   const electionYear =
@@ -116,8 +124,14 @@ function App() {
   const [reportOpen, setReportOpen] =
     useState(false);
 
-  const [instructionsOpen, setInstructionsOpen] =
+  const [modeDialogOpen, setModeDialogOpen] =
     useState(true);
+
+  const [gameMode, setGameMode] =
+    useState<MacroGameMode>("Learning");
+
+  const [instructionsOpen, setInstructionsOpen] =
+    useState(false);
 
   const [gameStarted, setGameStarted] =
     useState(false);
@@ -177,7 +191,9 @@ function App() {
     setQuarterlyReport(null);
     setReportOpen(false);
     setGameStarted(false);
-    setInstructionsOpen(true);
+    setInstructionsOpen(false);
+    setModeDialogOpen(true);
+    setGameMode("Learning");
     setPlayerName("");
     setScoreSubmitted(false);
     setSubmissionStatus("idle");
@@ -189,6 +205,41 @@ function App() {
     setCompletedChallengeIds([]);
 
     setChartTab(0);
+  };
+
+  const handleSelectMode = (
+    mode: MacroGameMode,
+    tournamentName?: string,
+  ) => {
+    const freshState = createDefaultGameState();
+
+    if (mode === "Learning") {
+      freshState.politics.electionYear =
+        Number.MAX_SAFE_INTEGER;
+    }
+
+    setGameState(freshState);
+    setPolicies(createPolicies(freshState));
+    setWorldCountries(
+      createCountries("united-states"),
+    );
+    setGameMode(mode);
+    setPlayerName(
+      mode === "Tournament"
+        ? tournamentName?.trim() ?? ""
+        : "",
+    );
+    setScoreSubmitted(false);
+    setSubmissionStatus("idle");
+    setSubmissionMessage("");
+    setActiveChallengeId(null);
+    setCompletedChallengeIds([]);
+    setQuarterlyReport(null);
+    setReportOpen(false);
+    setChartTab(0);
+    setModeDialogOpen(false);
+    setGameStarted(false);
+    setInstructionsOpen(true);
   };
 
   const handleStartChallenge = (
@@ -331,6 +382,7 @@ function App() {
   };
 
   const completedCampaign =
+    isTournamentMode &&
     gameState.politics.currentYear === 12 &&
     gameState.quarter === 4 &&
     gameState.politics.lastElectionYear === 12 &&
@@ -425,6 +477,7 @@ function App() {
 
   const handleSubmitScore = async () => {
     if (
+      !isTournamentMode ||
       !completedCampaign ||
       playerName.trim().length < 2 ||
       scoreSubmitted
@@ -486,7 +539,7 @@ function App() {
             </Typography>
 
             <Typography variant="body2">
-              National Economic Strategy Simulator
+              National Economic Strategy Simulator • {gameMode} Mode
             </Typography>
           </Box>
 
@@ -495,13 +548,15 @@ function App() {
             spacing={2}
             sx={{ alignItems: "center" }}
           >
-            <Button
-              color="inherit"
-              variant="outlined"
-              onClick={handleOpenLeaderboard}
-            >
-              Leaderboard
-            </Button>
+            {isTournamentMode && (
+              <Button
+                color="inherit"
+                variant="outlined"
+                onClick={handleOpenLeaderboard}
+              >
+                Leaderboard
+              </Button>
+            )}
 
             <Button
               color="inherit"
@@ -853,12 +908,14 @@ function App() {
                 size="large"
                 onClick={handleNextQuarter}
                 disabled={
-                  lostElection ||
-                  completedCampaign ||
+                  (isTournamentMode &&
+                    (lostElection ||
+                      completedCampaign)) ||
                   !gameStarted
                 }
               >
-                {completedCampaign
+                {isTournamentMode &&
+                completedCampaign
                   ? "Campaign Complete"
                   : "Advance Quarter"}
               </Button>
@@ -866,6 +923,11 @@ function App() {
           </Paper>
               </Stack>
             </Container>
+
+      <MacroGameModeDialog
+        open={modeDialogOpen}
+        onSelectMode={handleSelectMode}
+      />
 
       <Dialog
         open={instructionsOpen}
@@ -886,7 +948,9 @@ function App() {
             variant="h6"
             sx={{ fontWeight: 800, mb: 1 }}
           >
-            Lead the national economy for 12 years.
+            {isLearningMode
+              ? "Explore macroeconomics with no time limit."
+              : "Lead the national economy for 12 years."}
           </Typography>
 
           <Typography
@@ -901,23 +965,6 @@ function App() {
             treasury, public approval, world economy, and
             random events respond to your choices.
           </Typography>
-
-          {!gameStarted && (
-            <TextField
-              fullWidth
-              required
-              label="Student name"
-              value={playerName}
-              onChange={(event) =>
-                setPlayerName(event.target.value)
-              }
-              helperText="Enter your name before starting. It will be locked for this run and used on the leaderboard."
-              slotProps={{
-                htmlInput: { maxLength: 60 },
-              }}
-              sx={{ mb: 3 }}
-            />
-          )}
 
           <Box
             sx={{
@@ -937,9 +984,9 @@ function App() {
                 Your Objective
               </Typography>
               <Typography sx={{ mt: 1 }}>
-                Win the elections in Years 4, 8, and 12.
-                If voters remove you from office, your
-                administration ends immediately.
+                {isLearningMode
+                  ? "Experiment freely with fiscal, monetary, and trade policy. There is no election defeat and no final campaign deadline."
+                  : "Win the elections in Years 4, 8, and 12. If voters remove you from office, your administration ends immediately."}
               </Typography>
             </Paper>
 
@@ -951,10 +998,9 @@ function App() {
                 Economic Legacy Score
               </Typography>
               <Typography sx={{ mt: 1 }}>
-                Finish Year 12 to earn a score out of
-                1,000 based on GDP growth, inflation,
-                unemployment, debt-to-GDP, public
-                approval, and your final world GDP rank.
+                {isLearningMode
+                  ? "Learning Mode is practice-only. Complete Macro Learning Challenges and study the quarterly reports without worrying about leaderboard points."
+                  : "Finish Year 12 to earn a score out of 1,000 based on GDP growth, inflation, unemployment, debt-to-GDP, public approval, and your final world GDP rank."}
               </Typography>
             </Paper>
 
@@ -996,23 +1042,9 @@ function App() {
             variant="contained"
             size="large"
             onClick={() => {
-              if (
-                !gameStarted &&
-                playerName.trim().length < 2
-              ) {
-                return;
-              }
-
-              setPlayerName((current) =>
-                current.trim(),
-              );
               setGameStarted(true);
               setInstructionsOpen(false);
             }}
-            disabled={
-              !gameStarted &&
-              playerName.trim().length < 2
-            }
           >
             {gameStarted
               ? "Return to Game"
@@ -1028,6 +1060,7 @@ function App() {
       />
       <Dialog
         open={
+          isTournamentMode &&
           completedCampaign &&
           !reportOpen &&
           !instructionsOpen
@@ -1342,7 +1375,11 @@ function App() {
       </Dialog>
 
       <Dialog
-  open={lostElection && !reportOpen}
+  open={
+    isTournamentMode &&
+    lostElection &&
+    !reportOpen
+  }
   maxWidth="sm"
   fullWidth
 >
