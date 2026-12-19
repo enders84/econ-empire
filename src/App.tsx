@@ -36,6 +36,9 @@ import { createCountries } from "./data/createCountries";
 import { advanceWorld } from "./engine/world/advanceWorld";
 import type { Country } from "./models/Country";
 import WorldEconomyPanel from "./components/world/WorldEconomyPanel";
+import MacroChallengePanel from "./components/MacroChallengePanel";
+import { macroChallenges } from "./data/macroChallenges";
+import { evaluateMacroChallenge } from "./engine/challenges/evaluateMacroChallenge";
 
 import type { QuarterlyReport } from "./models/QuarterlyReport";
 import {
@@ -145,6 +148,14 @@ function App() {
   const [leaderboardError, setLeaderboardError] =
     useState("");
 
+  const [activeChallengeId, setActiveChallengeId] =
+    useState<string | null>(null);
+
+  const [
+    completedChallengeIds,
+    setCompletedChallengeIds,
+  ] = useState<string[]>([]);
+
   const handlePolicyChange = (
     policy: keyof PolicyDraft,
     value: number,
@@ -174,8 +185,24 @@ function App() {
     setLeaderboardOpen(false);
     setLeaderboard([]);
     setLeaderboardError("");
+    setActiveChallengeId(null);
+    setCompletedChallengeIds([]);
 
     setChartTab(0);
+  };
+
+  const handleStartChallenge = (
+    challengeId: string,
+  ) => {
+    if (
+      completedChallengeIds.includes(
+        challengeId,
+      )
+    ) {
+      return;
+    }
+
+    setActiveChallengeId(challengeId);
   };
 
   const handleNextQuarter = () => {
@@ -242,6 +269,36 @@ function App() {
         gameState,
         nextState,
       );
+
+    if (activeChallengeId) {
+      const activeChallenge =
+        macroChallenges.find(
+          (challenge) =>
+            challenge.id ===
+            activeChallengeId,
+        );
+
+      if (
+        activeChallenge &&
+        evaluateMacroChallenge(
+          activeChallenge,
+          nextState,
+        )
+      ) {
+        setCompletedChallengeIds(
+          (current) =>
+            current.includes(
+              activeChallenge.id,
+            )
+              ? current
+              : [
+                  ...current,
+                  activeChallenge.id,
+                ],
+        );
+        setActiveChallengeId(null);
+      }
+    }
 
     setGameState(nextState);
     setWorldCountries(nextWorld);
@@ -474,6 +531,17 @@ function App() {
       <Container maxWidth="xl" sx={{ py: 4 }}>
         <Stack spacing={3}>
           <Dashboard gameState={gameState} />
+
+          <MacroChallengePanel
+            activeChallengeId={activeChallengeId}
+            completedChallengeIds={
+              completedChallengeIds
+            }
+            onStartChallenge={
+              handleStartChallenge
+            }
+          />
+
           {/* GDP components */}
           <Box
             sx={{
