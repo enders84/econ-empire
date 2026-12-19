@@ -103,16 +103,6 @@ function App() {
     createPolicies(createDefaultGameState()),
   );
 
-  const isTournamentMode =
-    gameMode === "Tournament";
-
-  const isLearningMode =
-    gameMode === "Learning";
-
-  const lostElection =
-    isTournamentMode &&
-    gameState.politics.lastElectionResult === "Lost";
-
   const electionYear =
     gameState.politics.lastElectionYear;
 
@@ -129,6 +119,16 @@ function App() {
 
   const [gameMode, setGameMode] =
     useState<MacroGameMode>("Learning");
+
+  const isTournamentMode =
+    gameMode === "Tournament";
+
+  const isLearningMode =
+    gameMode === "Learning";
+
+  const lostElection =
+    isTournamentMode &&
+    gameState.politics.lastElectionResult === "Lost";
 
   const [instructionsOpen, setInstructionsOpen] =
     useState(false);
