@@ -36,7 +36,6 @@ import type { Country } from "./models/Country";
 import WorldEconomyPanel from "./components/world/WorldEconomyPanel";
 
 import type { QuarterlyReport } from "./models/QuarterlyReport";
-import DeveloperPanel from "./components/debug/DeveloperPanel";
 const theme = createTheme({
   palette: {
     mode: "dark",
@@ -73,6 +72,13 @@ const money = (value: number): string =>
 const percent = (value: number): string =>
   `${value.toFixed(1)}%`;
 
+const clamp = (
+  value: number,
+  minimum: number,
+  maximum: number,
+): number =>
+  Math.min(Math.max(value, minimum), maximum);
+
 function App() {
   const [gameState, setGameState] = useState(() =>
     createDefaultGameState(),
@@ -99,6 +105,12 @@ function App() {
   const [reportOpen, setReportOpen] =
     useState(false);
 
+  const [instructionsOpen, setInstructionsOpen] =
+    useState(true);
+
+  const [gameStarted, setGameStarted] =
+    useState(false);
+
   const handlePolicyChange = (
     policy: keyof PolicyDraft,
     value: number,
@@ -119,6 +131,8 @@ function App() {
   );
     setQuarterlyReport(null);
     setReportOpen(false);
+    setGameStarted(false);
+    setInstructionsOpen(true);
 
     setChartTab(0);
   };
@@ -193,6 +207,109 @@ function App() {
     setQuarterlyReport(report);
     setReportOpen(true);
   };
+
+  const completedCampaign =
+    gameState.politics.currentYear === 12 &&
+    gameState.quarter === 4 &&
+    gameState.politics.lastElectionYear === 12 &&
+    gameState.politics.lastElectionResult === "Won";
+
+  const initialGdp =
+    gameState.history[0]?.gdp ?? 1000;
+
+  const totalGdpGrowth =
+    ((gameState.economy.gdp - initialGdp) /
+      Math.max(initialGdp, 1)) *
+    100;
+
+  const gdpGrowthScore = clamp(
+    totalGdpGrowth * 5,
+    0,
+    200,
+  );
+
+  const inflationScore = clamp(
+    175 -
+      Math.abs(gameState.economy.inflation - 2) *
+        35,
+    0,
+    175,
+  );
+
+  const unemploymentScore = clamp(
+    175 -
+      Math.max(
+        0,
+        gameState.economy.unemployment - 4,
+      ) *
+        35,
+    0,
+    175,
+  );
+
+  const debtScore = clamp(
+    150 -
+      Math.max(
+        0,
+        gameState.treasury.debtToGdp - 60,
+      ) *
+        3,
+    0,
+    150,
+  );
+
+  const approvalScore = clamp(
+    gameState.politics.approval * 2,
+    0,
+    200,
+  );
+
+  const gdpRankings = [...worldCountries].sort(
+    (a, b) =>
+      b.economy.economy.gdp -
+      a.economy.economy.gdp,
+  );
+
+  const playerRankIndex =
+    gdpRankings.findIndex(
+      (country) => country.isPlayerControlled,
+    );
+
+  const playerWorldRank =
+    playerRankIndex >= 0
+      ? playerRankIndex + 1
+      : worldCountries.length;
+
+  const worldRankScore =
+    worldCountries.length > 1
+      ? clamp(
+          ((worldCountries.length -
+            playerWorldRank) /
+            (worldCountries.length - 1)) *
+            100,
+          0,
+          100,
+        )
+      : 100;
+
+  const legacyScore = Math.round(
+    gdpGrowthScore +
+      inflationScore +
+      unemploymentScore +
+      debtScore +
+      approvalScore +
+      worldRankScore,
+  );
+
+  const legacyRating =
+    legacyScore >= 850
+      ? "Exceptional Economic Legacy"
+      : legacyScore >= 700
+        ? "Strong Economic Legacy"
+        : legacyScore >= 550
+          ? "Mixed Economic Legacy"
+          : "Fragile Economic Legacy";
+
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
@@ -209,23 +326,36 @@ function App() {
             </Typography>
           </Box>
 
-          <Box sx={{ textAlign: "right" }}>
-            <Typography variant="h6">
-              Year {gameState.politics.currentYear}, Quarter{" "}
-              {gameState.quarter}
-            </Typography>
+          <Stack
+            direction="row"
+            spacing={2}
+            sx={{ alignItems: "center" }}
+          >
+            <Button
+              color="inherit"
+              variant="outlined"
+              onClick={() => setInstructionsOpen(true)}
+            >
+              How to Play
+            </Button>
 
-            <Typography variant="body2">
-              Approval: {percent(gameState.politics.approval)}
-            </Typography>
-          </Box>
+            <Box sx={{ textAlign: "right" }}>
+              <Typography variant="h6">
+                Year {gameState.politics.currentYear}, Quarter{" "}
+                {gameState.quarter}
+              </Typography>
+
+              <Typography variant="body2">
+                Approval: {percent(gameState.politics.approval)}
+              </Typography>
+            </Box>
+          </Stack>
         </Toolbar>
       </AppBar>
 
       <Container maxWidth="xl" sx={{ py: 4 }}>
         <Stack spacing={3}>
           <Dashboard gameState={gameState} />
-          <DeveloperPanel gameState={gameState} />
           {/* GDP components */}
           <Box
             sx={{
@@ -536,20 +666,287 @@ function App() {
                 variant="contained"
                 size="large"
                 onClick={handleNextQuarter}
-                disabled={lostElection}
+                disabled={
+                  lostElection ||
+                  completedCampaign ||
+                  !gameStarted
+                }
               >
-                Advance Quarter
+                {completedCampaign
+                  ? "Campaign Complete"
+                  : "Advance Quarter"}
               </Button>
             </Stack>
           </Paper>
               </Stack>
             </Container>
 
+      <Dialog
+        open={instructionsOpen}
+        onClose={() => {
+          if (gameStarted) {
+            setInstructionsOpen(false);
+          }
+        }}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 900 }}>
+          Econ Empire: How to Play
+        </DialogTitle>
+
+        <DialogContent>
+          <Typography
+            variant="h6"
+            sx={{ fontWeight: 800, mb: 1 }}
+          >
+            Lead the national economy for 12 years.
+          </Typography>
+
+          <Typography
+            sx={{
+              color: "text.secondary",
+              mb: 3,
+            }}
+          >
+            You control taxes, the central bank interest
+            rate, tariffs, and major government spending.
+            Each time you advance a quarter, the economy,
+            treasury, public approval, world economy, and
+            random events respond to your choices.
+          </Typography>
+
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "1fr",
+                md: "repeat(2, 1fr)",
+              },
+              gap: 2,
+            }}
+          >
+            <Paper variant="outlined" sx={{ p: 2 }}>
+              <Typography
+                variant="h6"
+                sx={{ fontWeight: 800 }}
+              >
+                Your Objective
+              </Typography>
+              <Typography sx={{ mt: 1 }}>
+                Win the elections in Years 4, 8, and 12.
+                If voters remove you from office, your
+                administration ends immediately.
+              </Typography>
+            </Paper>
+
+            <Paper variant="outlined" sx={{ p: 2 }}>
+              <Typography
+                variant="h6"
+                sx={{ fontWeight: 800 }}
+              >
+                Economic Legacy Score
+              </Typography>
+              <Typography sx={{ mt: 1 }}>
+                Finish Year 12 to earn a score out of
+                1,000 based on GDP growth, inflation,
+                unemployment, debt-to-GDP, public
+                approval, and your final world GDP rank.
+              </Typography>
+            </Paper>
+
+            <Paper variant="outlined" sx={{ p: 2 }}>
+              <Typography
+                variant="h6"
+                sx={{ fontWeight: 800 }}
+              >
+                Watch the Tradeoffs
+              </Typography>
+              <Typography sx={{ mt: 1 }}>
+                Policies can solve one problem while
+                creating another. Strong growth can raise
+                inflation, high interest rates can slow
+                investment, and heavy spending can raise
+                debt.
+              </Typography>
+            </Paper>
+
+            <Paper variant="outlined" sx={{ p: 2 }}>
+              <Typography
+                variant="h6"
+                sx={{ fontWeight: 800 }}
+              >
+                Learn From Each Quarter
+              </Typography>
+              <Typography sx={{ mt: 1 }}>
+                Use the quarterly report, historical
+                charts, economic news, and world rankings
+                to adjust your strategy before the next
+                decision.
+              </Typography>
+            </Paper>
+          </Box>
+        </DialogContent>
+
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button
+            variant="contained"
+            size="large"
+            onClick={() => {
+              setGameStarted(true);
+              setInstructionsOpen(false);
+            }}
+          >
+            {gameStarted
+              ? "Return to Game"
+              : "Start Governing"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <QuarterlyReportDialog
         open={reportOpen}
         report={quarterlyReport}
         onClose={() => setReportOpen(false)}
       />
+      <Dialog
+        open={
+          completedCampaign &&
+          !reportOpen &&
+          !instructionsOpen
+        }
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 900 }}>
+          Your 12-Year Economic Legacy
+        </DialogTitle>
+
+        <DialogContent>
+          <Typography
+            variant="h2"
+            sx={{ fontWeight: 900 }}
+          >
+            {legacyScore.toLocaleString()} / 1,000
+          </Typography>
+
+          <Typography
+            variant="h5"
+            sx={{
+              mt: 1,
+              mb: 3,
+              fontWeight: 800,
+              color: "primary.main",
+            }}
+          >
+            {legacyRating}
+          </Typography>
+
+          <Typography
+            sx={{
+              color: "text.secondary",
+              mb: 3,
+            }}
+          >
+            You survived all three national elections
+            and completed the full 12-year campaign.
+            Your score reflects both economic performance
+            and political sustainability.
+          </Typography>
+
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "1fr",
+                sm: "repeat(2, 1fr)",
+                md: "repeat(3, 1fr)",
+              },
+              gap: 2,
+            }}
+          >
+            {[
+              [
+                "Total GDP Growth",
+                `${totalGdpGrowth.toFixed(1)}%`,
+                `${Math.round(gdpGrowthScore)} / 200`,
+              ],
+              [
+                "Inflation",
+                percent(gameState.economy.inflation),
+                `${Math.round(inflationScore)} / 175`,
+              ],
+              [
+                "Unemployment",
+                percent(
+                  gameState.economy.unemployment,
+                ),
+                `${Math.round(
+                  unemploymentScore,
+                )} / 175`,
+              ],
+              [
+                "Debt-to-GDP",
+                percent(
+                  gameState.treasury.debtToGdp,
+                ),
+                `${Math.round(debtScore)} / 150`,
+              ],
+              [
+                "Approval",
+                percent(
+                  gameState.politics.approval,
+                ),
+                `${Math.round(
+                  approvalScore,
+                )} / 200`,
+              ],
+              [
+                "World GDP Rank",
+                `#${playerWorldRank} of ${worldCountries.length}`,
+                `${Math.round(
+                  worldRankScore,
+                )} / 100`,
+              ],
+            ].map(([label, value, points]) => (
+              <Paper
+                key={label}
+                variant="outlined"
+                sx={{ p: 2 }}
+              >
+                <Typography
+                  color="text.secondary"
+                >
+                  {label}
+                </Typography>
+                <Typography
+                  variant="h6"
+                  sx={{ fontWeight: 900 }}
+                >
+                  {value}
+                </Typography>
+                <Typography
+                  variant="body2"
+                  color="primary.main"
+                  sx={{ mt: 0.5, fontWeight: 800 }}
+                >
+                  {points} points
+                </Typography>
+              </Paper>
+            ))}
+          </Box>
+        </DialogContent>
+
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button
+            variant="contained"
+            onClick={handleResetGame}
+          >
+            Start New Game
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Dialog
   open={lostElection && !reportOpen}
   maxWidth="sm"
