@@ -1,6 +1,7 @@
 import Dashboard from "./components/dashboard/Dashboard";
 import { useState } from "react";
 import {
+  Alert,
   AppBar,
   Box,
   Button,
@@ -15,6 +16,7 @@ import {
   Tab,
   Tabs,
   ThemeProvider,
+  TextField,
   Toolbar,
   Typography,
   createTheme,
@@ -36,6 +38,12 @@ import type { Country } from "./models/Country";
 import WorldEconomyPanel from "./components/world/WorldEconomyPanel";
 
 import type { QuarterlyReport } from "./models/QuarterlyReport";
+import {
+  fetchMacroLeaderboard,
+  submitMacroScore,
+  type MacroLeaderboardEntry,
+} from "./services/macroLeaderboard";
+
 const theme = createTheme({
   palette: {
     mode: "dark",
@@ -111,6 +119,32 @@ function App() {
   const [gameStarted, setGameStarted] =
     useState(false);
 
+  const [playerName, setPlayerName] =
+    useState("");
+
+  const [scoreSubmitted, setScoreSubmitted] =
+    useState(false);
+
+  const [submissionStatus, setSubmissionStatus] =
+    useState<
+      "idle" | "submitting" | "success" | "error"
+    >("idle");
+
+  const [submissionMessage, setSubmissionMessage] =
+    useState("");
+
+  const [leaderboardOpen, setLeaderboardOpen] =
+    useState(false);
+
+  const [leaderboard, setLeaderboard] =
+    useState<MacroLeaderboardEntry[]>([]);
+
+  const [leaderboardLoading, setLeaderboardLoading] =
+    useState(false);
+
+  const [leaderboardError, setLeaderboardError] =
+    useState("");
+
   const handlePolicyChange = (
     policy: keyof PolicyDraft,
     value: number,
@@ -133,6 +167,13 @@ function App() {
     setReportOpen(false);
     setGameStarted(false);
     setInstructionsOpen(true);
+    setPlayerName("");
+    setScoreSubmitted(false);
+    setSubmissionStatus("idle");
+    setSubmissionMessage("");
+    setLeaderboardOpen(false);
+    setLeaderboard([]);
+    setLeaderboardError("");
 
     setChartTab(0);
   };
@@ -206,6 +247,30 @@ function App() {
     setWorldCountries(nextWorld);
     setQuarterlyReport(report);
     setReportOpen(true);
+  };
+
+  const loadLeaderboard = async () => {
+    setLeaderboardLoading(true);
+    setLeaderboardError("");
+
+    try {
+      setLeaderboard(
+        await fetchMacroLeaderboard(),
+      );
+    } catch (error) {
+      setLeaderboardError(
+        error instanceof Error
+          ? error.message
+          : "Unable to load the leaderboard.",
+      );
+    } finally {
+      setLeaderboardLoading(false);
+    }
+  };
+
+  const handleOpenLeaderboard = async () => {
+    setLeaderboardOpen(true);
+    await loadLeaderboard();
   };
 
   const completedCampaign =
@@ -301,6 +366,48 @@ function App() {
       worldRankScore,
   );
 
+  const handleSubmitScore = async () => {
+    if (
+      !completedCampaign ||
+      playerName.trim().length < 2 ||
+      scoreSubmitted
+    ) {
+      return;
+    }
+
+    setSubmissionStatus("submitting");
+    setSubmissionMessage("");
+
+    try {
+      await submitMacroScore({
+        player_name: playerName.trim(),
+        score: legacyScore,
+        total_gdp_growth: totalGdpGrowth,
+        inflation: gameState.economy.inflation,
+        unemployment:
+          gameState.economy.unemployment,
+        debt_to_gdp:
+          gameState.treasury.debtToGdp,
+        approval: gameState.politics.approval,
+        world_rank: playerWorldRank,
+      });
+
+      setScoreSubmitted(true);
+      setSubmissionStatus("success");
+      setSubmissionMessage(
+        "Legacy Score submitted to the class leaderboard.",
+      );
+      await loadLeaderboard();
+    } catch (error) {
+      setSubmissionStatus("error");
+      setSubmissionMessage(
+        error instanceof Error
+          ? error.message
+          : "Unable to submit your score.",
+      );
+    }
+  };
+
   const legacyRating =
     legacyScore >= 850
       ? "Exceptional Economic Legacy"
@@ -334,6 +441,14 @@ function App() {
             <Button
               color="inherit"
               variant="outlined"
+              onClick={handleOpenLeaderboard}
+            >
+              Leaderboard
+            </Button>
+
+            <Button
+              color="inherit"
+              variant="outlined"
               onClick={() => setInstructionsOpen(true)}
             >
               How to Play
@@ -347,6 +462,9 @@ function App() {
 
               <Typography variant="body2">
                 Approval: {percent(gameState.politics.approval)}
+                {gameStarted && playerName
+                  ? ` • ${playerName}`
+                  : ""}
               </Typography>
             </Box>
           </Stack>
@@ -716,6 +834,23 @@ function App() {
             random events respond to your choices.
           </Typography>
 
+          {!gameStarted && (
+            <TextField
+              fullWidth
+              required
+              label="Student name"
+              value={playerName}
+              onChange={(event) =>
+                setPlayerName(event.target.value)
+              }
+              helperText="Enter your name before starting. It will be locked for this run and used on the leaderboard."
+              slotProps={{
+                htmlInput: { maxLength: 60 },
+              }}
+              sx={{ mb: 3 }}
+            />
+          )}
+
           <Box
             sx={{
               display: "grid",
@@ -793,9 +928,23 @@ function App() {
             variant="contained"
             size="large"
             onClick={() => {
+              if (
+                !gameStarted &&
+                playerName.trim().length < 2
+              ) {
+                return;
+              }
+
+              setPlayerName((current) =>
+                current.trim(),
+              );
               setGameStarted(true);
               setInstructionsOpen(false);
             }}
+            disabled={
+              !gameStarted &&
+              playerName.trim().length < 2
+            }
           >
             {gameStarted
               ? "Return to Game"
@@ -852,6 +1001,15 @@ function App() {
             and completed the full 12-year campaign.
             Your score reflects both economic performance
             and political sustainability.
+          </Typography>
+
+          <Typography
+            sx={{
+              mb: 3,
+              fontWeight: 800,
+            }}
+          >
+            Player: {playerName}
           </Typography>
 
           <Box
@@ -935,14 +1093,182 @@ function App() {
               </Paper>
             ))}
           </Box>
+
+          {submissionStatus !== "idle" &&
+            submissionMessage && (
+              <Alert
+                severity={
+                  submissionStatus === "success"
+                    ? "success"
+                    : "error"
+                }
+                sx={{ mt: 3 }}
+              >
+                {submissionMessage}
+              </Alert>
+            )}
         </DialogContent>
 
-        <DialogActions sx={{ px: 3, pb: 3 }}>
+        <DialogActions
+          sx={{
+            px: 3,
+            pb: 3,
+            flexWrap: "wrap",
+          }}
+        >
+          <Button onClick={handleOpenLeaderboard}>
+            View Leaderboard
+          </Button>
+
+          <Button
+            variant="outlined"
+            onClick={handleSubmitScore}
+            disabled={
+              scoreSubmitted ||
+              submissionStatus === "submitting"
+            }
+          >
+            {submissionStatus === "submitting"
+              ? "Submitting..."
+              : scoreSubmitted
+                ? "Score Submitted"
+                : "Submit Legacy Score"}
+          </Button>
+
           <Button
             variant="contained"
             onClick={handleResetGame}
           >
             Start New Game
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={leaderboardOpen}
+        onClose={() => setLeaderboardOpen(false)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 900 }}>
+          Macro Empire Leaderboard
+        </DialogTitle>
+
+        <DialogContent>
+          {leaderboardLoading && (
+            <Typography color="text.secondary">
+              Loading leaderboard...
+            </Typography>
+          )}
+
+          {!leaderboardLoading &&
+            leaderboardError && (
+              <Alert severity="error">
+                {leaderboardError}
+              </Alert>
+            )}
+
+          {!leaderboardLoading &&
+            !leaderboardError &&
+            leaderboard.length === 0 && (
+              <Typography color="text.secondary">
+                No Legacy Scores have been submitted yet.
+              </Typography>
+            )}
+
+          {!leaderboardLoading &&
+            !leaderboardError &&
+            leaderboard.length > 0 && (
+              <Stack spacing={1.25}>
+                {leaderboard.map(
+                  (entry, index) => {
+                    const rank =
+                      leaderboard.findIndex(
+                        (item) =>
+                          item.score === entry.score,
+                      ) + 1;
+
+                    return (
+                      <Paper
+                        key={entry.id}
+                        variant="outlined"
+                        sx={{
+                          p: 2,
+                          display: "flex",
+                          justifyContent:
+                            "space-between",
+                          alignItems: "center",
+                          gap: 2,
+                        }}
+                      >
+                        <Box>
+                          <Typography
+                            sx={{ fontWeight: 900 }}
+                          >
+                            #{rank} {entry.player_name}
+                          </Typography>
+
+                          <Typography
+                            variant="body2"
+                            color="text.secondary"
+                          >
+                            GDP Growth{" "}
+                            {Number(
+                              entry.total_gdp_growth,
+                            ).toFixed(1)}
+                            % • Inflation{" "}
+                            {Number(
+                              entry.inflation,
+                            ).toFixed(1)}
+                            % • Unemployment{" "}
+                            {Number(
+                              entry.unemployment,
+                            ).toFixed(1)}
+                            %
+                          </Typography>
+
+                          <Typography
+                            variant="body2"
+                            color="text.secondary"
+                          >
+                            Debt/GDP{" "}
+                            {Number(
+                              entry.debt_to_gdp,
+                            ).toFixed(1)}
+                            % • Approval{" "}
+                            {Number(
+                              entry.approval,
+                            ).toFixed(0)}
+                            % • World Rank #
+                            {entry.world_rank}
+                          </Typography>
+                        </Box>
+
+                        <Typography
+                          variant="h6"
+                          sx={{ fontWeight: 900 }}
+                        >
+                          {entry.score.toLocaleString()}
+                        </Typography>
+                      </Paper>
+                    );
+                  },
+                )}
+              </Stack>
+            )}
+        </DialogContent>
+
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button onClick={loadLeaderboard}>
+            Refresh
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() =>
+              setLeaderboardOpen(false)
+            }
+          >
+            Close
           </Button>
         </DialogActions>
       </Dialog>
