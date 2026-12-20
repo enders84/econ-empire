@@ -4,15 +4,21 @@ import type { Challenge } from "../../models/Challenge";
 import { calculateCosts } from "../firm/calculateCosts";
 import { calculateMarginalRevenue } from "../firm/calculateMarginalRevenue";
 
+function soldShare(state: GameState): number {
+  if (state.firm.production <= 0) {
+    return 0;
+  }
+
+  return (
+    state.firm.unitsSold /
+    state.firm.production
+  );
+}
+
 export function evaluateChallenge(
   challenge: Challenge,
   state: GameState,
 ): boolean {
-  /*
-   * A challenge can only be completed while
-   * the player is operating in the market
-   * structure associated with that challenge.
-   */
   if (
     state.market.structure !==
     challenge.marketStructure
@@ -20,15 +26,6 @@ export function evaluateChallenge(
     return false;
   }
 
-  /*
-   * ========================================
-   * PERFECT COMPETITION
-   * ========================================
-   *
-   * Profit maximization occurs where:
-   *
-   * P = MR = MC
-   */
   if (
     challenge.id ===
     "perfect-competition-profit-max"
@@ -38,83 +35,105 @@ export function evaluateChallenge(
       state.firm.fixedCosts,
     );
 
-    const price =
-      state.market.averageMarketPrice;
-
-    const difference =
-      Math.abs(
-        price - costs.marginalCost,
-      );
+    const difference = Math.abs(
+      state.market.averageMarketPrice -
+        costs.marginalCost,
+    );
 
     return difference <= 0.15;
   }
 
-  /*
-   * ========================================
-   * MONOPOLISTIC COMPETITION
-   * ========================================
-   *
-   * Positive economic profit attracts
-   * additional differentiated firms.
-   *
-   * Completion requires an ACTUAL entry,
-   * not merely entry pressure.
-   */
+  if (
+    challenge.id ===
+    "perfect-competition-positive-profit"
+  ) {
+    return (
+      state.firm.profit > 0 &&
+      state.firm.unitsSold > 0
+    );
+  }
+
+  if (
+    challenge.id ===
+    "perfect-competition-avoid-overproduction"
+  ) {
+    return (
+      state.firm.profit > 0 &&
+      soldShare(state) >= 0.9
+    );
+  }
+
+  if (
+    challenge.id ===
+    "monopolistic-brand-builder"
+  ) {
+    return (
+      state.firm.brandStrength >= 25 &&
+      state.firm.profit > 0
+    );
+  }
+
   if (
     challenge.id ===
     "monopolistic-entry"
   ) {
+    return state.market.firmsEntered > 0;
+  }
+
+  if (
+    challenge.id ===
+    "monopolistic-profitable-differentiation"
+  ) {
     return (
-      state.market.firmsEntered > 0
+      state.firm.brandStrength > 20 &&
+      state.firm.profit > 0
     );
   }
 
-  /*
-   * ========================================
-   * OLIGOPOLY
-   * ========================================
-   *
-   * The player must gain a relative-price
-   * demand advantage without allowing
-   * competition to escalate into a price war.
-   */
+  if (
+    challenge.id ===
+    "oligopoly-stable-pricing"
+  ) {
+    return (
+      state.firm.profit > 0 &&
+      state.market.priceWarPressure <= 0.5 &&
+      state.market.rivalReaction !==
+        "Aggressive Match" &&
+      state.market.rivalReaction !==
+        "Price War"
+    );
+  }
+
   if (
     challenge.id ===
     "oligopoly-strategy"
   ) {
-    const rivalPrice =
-      Math.max(
-        state.market.rivalPrice,
-        0.01,
-      );
+    const rivalPrice = Math.max(
+      state.market.rivalPrice,
+      0.01,
+    );
 
-    const playerPrice =
-      Math.max(
-        state.firm.price,
-        0.01,
-      );
-
-    const hasPriceAdvantage =
-      playerPrice < rivalPrice;
-
-    const noPriceWar =
-      state.market.priceWarPressure < 2;
+    const playerPrice = Math.max(
+      state.firm.price,
+      0.01,
+    );
 
     return (
-      hasPriceAdvantage &&
-      noPriceWar
+      playerPrice < rivalPrice &&
+      state.market.priceWarPressure < 2
     );
   }
 
-  /*
-   * ========================================
-   * MONOPOLY
-   * ========================================
-   *
-   * Profit maximization occurs where:
-   *
-   * MR = MC
-   */
+  if (
+    challenge.id ===
+    "oligopoly-calm-price-war"
+  ) {
+    return (
+      state.market.priceWarPressure <= 0.5 &&
+      state.firm.profit > 0
+    );
+  }
+
   if (
     challenge.id ===
     "monopoly-profit-max"
@@ -128,19 +147,39 @@ export function evaluateChallenge(
         quantity,
       );
 
-    const costs =
-      calculateCosts(
-        quantity,
-        state.firm.fixedCosts,
-      );
+    const costs = calculateCosts(
+      quantity,
+      state.firm.fixedCosts,
+    );
 
-    const difference =
+    return (
       Math.abs(
         marginalRevenue -
           costs.marginalCost,
-      );
+      ) <= 0.15
+    );
+  }
 
-    return difference <= 0.15;
+  if (
+    challenge.id ===
+    "monopoly-market-power"
+  ) {
+    return (
+      state.firm.profit > 0 &&
+      state.firm.price >
+        state.market.averageMarketPrice &&
+      state.firm.unitsSold > 0
+    );
+  }
+
+  if (
+    challenge.id ===
+    "monopoly-avoid-overproduction"
+  ) {
+    return (
+      state.firm.profit > 0 &&
+      soldShare(state) >= 0.9
+    );
   }
 
   return false;
