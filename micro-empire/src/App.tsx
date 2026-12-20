@@ -11,6 +11,7 @@ import CostCurves from "./components/CostCurves";
 import ProfitMaximization from "./components/ProfitMaximization";
 import { ChallengePanel } from "./components/ChallengePanel";
 import { CompetitionPanel } from "./components/CompetitionPanel";
+import MicroLessonLibrary from "./components/MicroLessonLibrary";
 import { GameModeDialog } from "./components/GameModeDialog";
 import { createInitialGame } from "./data/initialGame";
 import { advanceQuarter } from "./engine/advanceQuarter";
@@ -169,6 +170,7 @@ function App() {
   };
 
   const isTournamentMode = gameState.competition.mode === "Tournament";
+  const isLearningMode = gameState.competition.mode === "Learning";
   const tournamentFinished = isTournamentMode && gameState.competition.isFinished;
 
   return (
@@ -264,6 +266,11 @@ function App() {
           </Paper>
 
           {isTournamentMode && <CompetitionPanel gameState={gameState} />}
+
+          {isLearningMode && (
+            <MicroLessonLibrary />
+          )}
+
           <ChallengePanel gameState={gameState} onStartChallenge={handleStartChallenge} />
 
           <Paper sx={{ p: 2 }}>
