@@ -36,6 +36,7 @@ import { advanceWorld } from "./engine/world/advanceWorld";
 import type { Country } from "./models/Country";
 import WorldEconomyPanel from "./components/world/WorldEconomyPanel";
 import MacroChallengePanel from "./components/MacroChallengePanel";
+import MacroLessonLibrary from "./components/MacroLessonLibrary";
 import MacroGameModeDialog from "./components/MacroGameModeDialog";
 import type { MacroGameMode } from "./models/MacroGameMode";
 import { macroChallenges } from "./data/macroChallenges";
@@ -586,6 +587,10 @@ function App() {
       <Container maxWidth="xl" sx={{ py: 4 }}>
         <Stack spacing={3}>
           <Dashboard gameState={gameState} />
+
+          {isLearningMode && (
+            <MacroLessonLibrary />
+          )}
 
           <MacroChallengePanel
             activeChallengeId={activeChallengeId}
